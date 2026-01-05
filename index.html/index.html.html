@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Trợ lý AI dịch hai chiều Việt - Thái</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{font-family:Arial, sans-serif;background:#f3f4f6;padding:16px;max-width:600px;margin:auto}
+.container{background:#fff;padding:20px;border-radius:15px;box-shadow:0 4px 10px rgba(0,0,0,0.1)}
+h2{text-align:center;color:#1e40af;font-size:20px}
+textarea{width:100%;height:100px;padding:12px;border:1px solid #d1d5db;border-radius:10px;font-size:16px;resize:none;box-sizing:border-box}
+.controls{display:grid;grid-template-columns: 1fr 1fr;gap:10px;margin-top:10px}
+button{padding:14px;font-size:16px;border:none;border-radius:10px;cursor:pointer;font-weight:bold;transition: 0.2s}
+.btn-translate{background:#2563eb;color:#fff}
+.btn-mic{background:#ef4444;color:#fff}
+.btn-mic.recording{animation: pulse 1.5s infinite; background:#b91c1c}
+@keyframes pulse { 0% {opacity: 1} 50% {opacity: 0.5} 100% {opacity: 1} }
+.result-box{margin-top:15px;border-top:2px solid #eee;padding-top:15px}
+.th-text{font-size:28px;font-weight:bold;color:#111827;margin-bottom:5px}
+.phon-text{font-size:20px;color:#2563eb;cursor:pointer;display:inline-block;background:#eff6ff;padding:5px 12px;border-radius:20px;margin-top:5px}
+.viet-text{font-size:18px;color:#059669;font-weight:bold;display:flex;align-items:center;gap:10px}
+.speaker-small{cursor:pointer;color:#2563eb;font-size:22px}
+.hint{font-size:12px;color:#9ca3af;margin-top:10px;text-align:center}
+
+/* CSS CHO PHẦN TẢI FILE */
+.file-section {margin-top: 25px; border-top: 2px dashed #cbd5e1; padding-top: 15px;}
+.upload-wrapper {position: relative; overflow: hidden; display: inline-block; width: 100%;}
+.btn-file {background: #10b981; color: white; width: 100%; padding: 12px; border-radius: 10px; font-weight: bold;}
+.file-input {position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;}
+.file-list {margin-top: 15px; padding: 0; list-style: none;}
+.file-item {display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 10px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e5e7eb; box-shadow: 0 2px 4px rgba(0,0,0,0.05);}
+.file-info {cursor: pointer; color: #2563eb; font-weight: 500; text-decoration: underline; flex-grow: 1; word-break: break-all; margin-right: 10px;}
+.btn-delete {background: #fee2e2; color: #ef4444; border: 1px solid #fecaca; padding: 5px 10px; border-radius: 6px; font-size: 13px; cursor: pointer;}
+
+/* CSS CHO MODAL ĐĂNG NHẬP MỚI THÊM */
+#loginModal {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center;
+}
+.login-box {
+    background: white; padding: 25px; border-radius: 15px; width: 90%; max-width: 350px; text-align: center;
+}
+.login-box h3 { font-size: 16px; color: #374151; margin-bottom: 15px; }
+.login-box input {
+    width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #d1d5db; border-radius: 8px; box-sizing: border-box;
+}
+.btn-login-submit { 
+    background: #2563eb; color: white; width: 100%; padding: 12px; border-radius: 10px; 
+    margin-top: 10px; font-weight: bold; border: none; cursor: pointer;
+}
+#loginFormContainer { display: none; margin-top: 15px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🎓 Trợ lý Dịch 2 chiều Việt ↔ Thái <br> (chuẩn nghĩa)</h2>
+
+    <textarea id="inputText" placeholder="Ví dụ: Tiếng việt 'ăn cơm' hoặc Tiếng Thái 'kin khẩu'..."></textarea>
+    
+    <div class="controls">
+        <button class="btn-translate" onclick="handleTranslate()">🌐 DỊCH</button>
+        <button id="micBtn" class="btn-mic" onclick="toggleMic()">🎤 GHI ÂM</button>
+    </div>
+
+    <div id="outputText" class="result-box"></div>
+    <p class="hint">Đang trong quá trình cập nhật thêm các tiếng dân tộc (H’mông, Tày, Hà Nhì,...)</p>
+
+    <div class="file-section">
+        <div class="upload-wrapper">
+            <button class="btn-file">📁 Ấn vào đây để tải file lên</button>
+            <input type="file" id="fileInput" class="file-input" onclick="return checkLogin(event)" onchange="handleFileUpload()">
+        </div>
+        <ul id="fileList" class="file-list"></ul>
+    </div>
+</div>
+
+<div id="loginModal">
+    <div class="login-box">
+        <h3>Cần đăng nhập để sử dụng quyền quản lý</h3>
+        <button id="showLoginFormBtn" onclick="showFields()" style="background:#10b981; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">Đăng nhập</button>
+        
+        <div id="loginFormContainer">
+            <input type="text" id="userAcc" placeholder="Tài khoản" autocomplete="off" autocapitalize="off">
+            <input type="password" id="userPass" placeholder="Mật khẩu" autocomplete="off">
+            <button class="btn-login-submit" onclick="performLogin()">Xác nhận</button>
+        </div>
+        <button onclick="closeModal()" style="margin-top:10px; background:none; border:none; color:gray; cursor:pointer;">Hủy bỏ</button>
+    </div>
+</div>
+
+<script>
+/* ================== QUẢN LÝ ĐĂNG NHẬP (MỚI) ================== */
+let isLoggedIn = false;
+let pendingAction = null;
+
+function checkLogin(e) {
+    if (!isLoggedIn) {
+        if(e) e.preventDefault();
+        pendingAction = 'upload';
+        document.getElementById('loginModal').style.display = 'flex';
+        return false;
+    }
+    return true;
+}
+
+function showFields() {
+    document.getElementById('showLoginFormBtn').style.display = 'none';
+    document.getElementById('loginFormContainer').style.display = 'block';
+}
+
+function closeModal() {
+    document.getElementById('loginModal').style.display = 'none';
+    document.getElementById('loginFormContainer').style.display = 'none';
+    document.getElementById('showLoginFormBtn').style.display = 'inline-block';
+    document.getElementById('userAcc').value = '';
+    document.getElementById('userPass').value = '';
+}
+
+function performLogin() {
+    // SỬA LỖI TẠI ĐÂY: Sử dụng normalize('NFC') để xử lý lỗi bộ gõ tiếng Việt và trim() để xóa dấu cách thừa
+    const inputAcc = document.getElementById('userAcc').value.trim().normalize('NFC');
+    const inputPass = document.getElementById('userPass').value.trim().normalize('NFC');
+    
+    // Tài khoản chuẩn cũng được chuẩn hóa về NFC để đảm bảo so sánh tuyệt đối
+    const targetAcc = "TPTDTBTTHNamVi".normalize('NFC');
+    const targetPass = "MuongNhe-DienBien".normalize('NFC');
+    
+    if (inputAcc === targetAcc && inputPass === targetPass) {
+        isLoggedIn = true;
+        alert("Đăng nhập thành công!");
+        closeModal();
+        if (pendingAction === 'upload') {
+            document.getElementById('fileInput').click();
+        }
+    } else {
+        alert("Sai tài khoản hoặc mật khẩu!");
+    }
+    pendingAction = null;
+}
+
+/* ================== TỪ ĐIỂN CẬP NHẬT ================== */
+const dict = {
+"tôi":{type:"subj",th:"ꀘꂲꀤ",phon:"khoi"},
+"tao":{type:"subj",th:"ꀘꂲꀤ",phon:"khoi"},
+"nó":{type:"subj",th:"ꂵꀤ",phon:"mưn"},
+"chúng tôi":{type:"subj",th:"ꀘꂲꀤ ꁀꃲꀘ",phon:"khoi puốc"},
+"bạn bè":{type:"subj",th:"ꀘꃱꀠꀤ",phon:"cắn đi"},
+"ông":{type:"subj",th:"ꀫꂵ",phon:"pu"},
+"bà":{type:"subj",th:"ꀬꂵ",phon:"ya"},
+"bố":{type:"subj",th:"ꀧꂵ",phon:"pô"},
+"mẹ":{type:"subj",th:"ꀩꂵ",phon:"ếm"},
+"anh":{type:"subj",th:"ꀀꂵ",phon:"ai"},
+"anh trai":{type:"subj",th:"ꀀꀤ",phon:"ai"},
+"chị gái":{type:"subj",th:"ꀬꀥꀤ",phon:"ý nhính"},
+"em":{type:"subj",th:"ꀁꂵ",phon:"nọng"},
+"vợ":{type:"subj",th:"ꀱꂵ",phon:"mia"},
+"chồng":{type:"subj",th:"ꀲꂵ",phon:"pua"},
+"con":{type:"subj",th:"ꀰꂵ",phon:"lụk"},
+"bạn":{type:"subj",th:"ꀳꂵ",phon:"phu"},
+"gia đình":{type:"obj",th:"ꀧꀣ",phon:"hươn"},
+"ăn":{type:"verb",th:"ꁃꂵ",phon:"kin"},
+"uống":{type:"verb",th:"ꃱꂵ",phon:"nam"},
+"ngủ":{type:"verb",th:"ꃲꂵ",phon:"nọn"},
+"đi":{type:"verb",th:"ꀐꀤ",phon:"pai"},
+"về":{type:"verb",th:"ꂵ",phon:"ma"},
+"về nhà":{type:"verb",th:"ꀫꀣ ꀧꀣ",phon:"mạ hươn"},
+"học":{type:"verb",th:"ꀜꂵ",phon:"ép sư"},
+"làm":{type:"verb",th:"ꀝꂵ",phon:"tham"},
+"ngồi":{type:"verb",th:"ꃣꂵ",phon:"ngai"},
+"đứng":{type:"verb",th:"ꀔꃲ",phon:"chưng"},
+"tắm":{type:"verb",th:"ꀘꂱ",phon:"xam"},
+"chơi":{type:"verb",th:"ꀟꂵ",phon:"nời"},
+"đi chơi":{type:"verb",th:"ꀨꂵ ꀬꀣ",phon:"pai ỉn"},
+"nghỉ":{type:"verb",th:"ꀞꂵ",phon:"dặng"},
+"chạy":{type:"verb",th:"ꀠꂵ",phon:"len"},
+"nhìn":{type:"verb",th:"ꀡꂵ",phon:"phư"},
+"nghe":{type:"verb",th:"ꀢꂵ",phon:"făng"},
+"nói":{type:"verb",th:"ꀣꂵ",phon:"vạu"},
+"cười":{type:"verb",th:"ꀤꂵ",phon:"môn"},
+"khóc":{type:"verb",th:"ꀥꂵ",phon:"hảy"},
+"nghĩ":{type:"verb",th:"ꀦꂵ",phon:"ngắm"},
+"hỏi":{type:"verb",th:"ꀧꂵ",phon:"tham"},
+"trả lời":{type:"verb",th:"ꀨꂵ",phon:"tọp"},
+"mở":{type:"verb",th:"ꀩꂵ",phon:"khày"},
+"đóng":{type:"verb",th:"ꀪꂵ",phon:"hắp"},
+"vào":{type:"verb",th:"ꀫꂵ",phon:"khảu"},
+"ra":{type:"verb",th:"ꀬꂵ",phon:"ó pày"},
+"lên":{type:"verb",th:"ꀭꂵ",phon:"khửn"},
+"xuống":{type:"verb",th:"ꀮꂵ",phon:"lụng"},
+"mang":{type:"verb",th:"ꀯꂵ",phon:"àu"},
+"lấy":{type:"verb",th:"ꀰꂵ",phon:"àu"},
+"đưa":{type:"verb",th:"ꀱꂵ",phon:"àu"},
+"dậy":{type:"verb",th:"ꀣꀣ",phon:"tứn"},
+"ở nhà":{type:"verb",th:"ꀥꀣ ꀧꀣ",phon:"dú hươn"},
+"đọc":{type:"verb",th:"ꀀꀣ",phon:"đọc"},
+"viết":{type:"verb",th:"ꀣꀣ",phon:"tẻm"},
+"học bài":{type:"verb",th:"ꀍꁂ ꀥꀢ",phon:"ép sư"},
+"dạy học":{type:"verb",th:"ꀥꀢ",phon:"dạy sư"},
+"đi học":{type:"verb",th:"ꀨꂵ ꀧꀣ",phon:"pai hươn"},
+"làm bài tập":{type:"verb",th:"ꀳꁂ ꀕꀣ ꀕꀣ",phon:"hệt bài tập"},
+"kiểm tra":{type:"verb",th:"ꀍꁦꀠ",phon:"xẹt"},
+"thi":{type:"verb",th:"ꀣꁂ",phon:"thi"},
+"nghỉ học":{type:"verb",th:"ꀥꁦ ꀥꀢ",phon:"nghi sư"},
+"vào học đi":{type:"verb",th:"ꀘꀣ ꀍꁂ ꀀꀣ",phon:"khảu ép ý"},
+"sách":{type:"obj",th:"ꀥꀢ",phon:"xư"},
+"vở":{type:"obj",th:"ꀥꀢ ꀕꀣ",phon:"xư viết"},
+"bút":{type:"obj",th:"ꀨꂲ",phon:"pén"},
+"bút chì":{type:"obj",th:"ꀨꂲ ꀧꀢ",phon:"pén chì"},
+"bảng":{type:"obj",th:"ꀨꀣ",phon:"pảng"},
+"cặp sách":{type:"obj",th:"ꀣꀢ ꀥꀢ",phon:"tú xứ"},
+"bài học":{type:"obj",th:"ꀕꀣ ꀧꀢꀣ",phon:"bài họoc"},
+"phát biểu":{type:"verb",th:"ꀬꀣ ꀁꀣ",phon:"vạu kham"},
+"giơ tay":{type:"verb",th:"ꀣꀣ ꀫꀣ",phon:"dơ mự"},
+"ngồi xuống":{type:"verb",th:"ꀥꀣ ꀣꀣ",phon:"nằng lụng"},
+"đứng lên":{type:"verb",th:"ꀣꣀ ꀀꀣ",phon:"tứn khửn"},
+"toán":{type:"obj",th:"ꀣꀣ",phon:"toán"},
+"tiếng việt":{type:"obj",th:"ꀀꀣ ꀀꀣ",phon:"khặm kèo"},
+"tiếng anh":{type:"obj",th:"ꀀꀣ ꀀꀣ",phon:"khặm ènh"},
+"địa lý":{type:"obj",th:"ꀣꀣ ꀥꀣ",phon:"đin nặm"},
+"âm nhạc":{type:"obj",th:"ꀀꀣ",phon:"khắp"},
+"đi làm":{type:"verb",th:"ꀨꂵ ꀤꀣ",phon:"pai ngan"},
+"làm việc":{type:"verb",th:"ꀳꁂ ꀬꀣ",phon:"dệt vệ"},
+"nấu ăn":{type:"verb",th:"ꀳꁂ ꀘꀣ",phon:"dệt khẩu"},
+"dọn nhà":{type:"verb",th:"ꀀꀣ ꀧꀣ",phon:"khọn hươn"},
+"quét nhà":{type:"verb",th:"ꀨꀣ ꀧꀣ",phon:"pẻo hươn"},
+"rửa bát":{type:"verb",th:"ꀤꀣ ꀙꀣ",phon:"lạng chẻn"},
+"giặt quần áo":{type:"verb",th:"ꀥꀣ ꀥꀣ",phon:"xặc xùng xửa"},
+"đi chợ":{type:"verb",th:"ꀨꂵ ꀣꀣ",phon:"pay chợ"},
+"mua đồ":{type:"verb",th:"ꀥꀣ ꀣꀣ",phon:"xự trương"},
+"bán":{type:"verb",th:"ꀣꀣ",phon:"khài"},
+"trồng lúa":{type:"verb",th:"ꀨꀣ ꀥꀣ",phon:"pú ná"},
+"làm nương":{type:"verb",th:"ꀳꁂ ꀧꀣ",phon:"dệt hay"},
+"nghỉ ngơi":{type:"verb",th:"ꀳꀣ",phon:"dặng"},
+"cơm":{type:"obj",th:"ꀘꂵ",phon:"khẩu"},
+"canh":{type:"obj",th:"ꀀꀣ",phon:"keng"},
+"xôi":{type:"obj",th:"ꀘꀂ",phon:"xôi"},
+"cá":{type:"obj",th:"ꀛꂵ",phon:"pa"},
+"thịt":{type:"obj",th:"ꀚꂵ",phon:"nhắm"},
+"nước":{type:"obj",th:"ꃱꂵ",phon:"nam"},
+"nhà":{type:"obj",th:"ꀕꂵ",phon:"hươn"},
+"bếp":{type:"obj",th:"ꀈꂵ",phon:"hên"},
+"lửa":{type:"obj",th:"ꀉꂵ",phon:"phày"},
+"xong":{type:"done",th:"ꂓꀀ",phon:"lẻo"},
+"rồi":{type:"done",th:"ꂓꀀ",phon:"lẻo"},
+"nhanh":{type:"adj",th:"ꀦꂵ",phon:"men"},
+"chậm":{type:"adj",th:"ꀧꂵ",phon:"nan"},
+"mệt":{type:"adj",th:"ꀥꀣ",phon:"nới"},
+"vui":{type:"adj",th:"ꀫꀣ",phon:"muan"},
+"buồn":{type:"adj",th:"ꀥꀣ",phon:"xầu"},
+"ngon":{type:"adj",th:"ꀫꀣ",phon:"lăm"},
+"no":{type:"adj",th:"ꀀꀣ",phon:"ím"},
+"đói":{type:"adj",th:"ꀥꀣ",phon:"xép"},
+"khát":{type:"adj",th:"ꀁꀣ",phon:"khọ"},
+"thích":{type:"verb",th:"ꀫꀣ",phon:"mặc"},
+"không thích":{type:"verb",th:"ꀨꀣ ꀫꀣ",phon:"bứ mặc"},
+"yêu":{type:"verb",th:"ꀫꀣ ꀫꀣ",phon:"mặc lai"},
+"ghét":{type:"verb",th:"ꀀꀣ",phon:"chạ hìn"},
+"sợ":{type:"verb",th:"ꀀꣀ",phon:"giản"},
+"buồn ngủ":{type:"adj",th:"ꀀꀣ ꀥꀣ",phon:"chà nọn"},
+"khỏe":{type:"adj",th:"ꀀꀣ",phon:"kặn"},
+"ốm":{type:"adj",th:"ꀣꀣ",phon:"trảy"},
+"trật tự":{type:"adj",th:"ꀥꀣ",phon:"níp"},
+"nghiêm túc":{type:"adj",th:"ꀀꀣ",phon:"khưm"},
+"bát":{type:"obj",th:"ꀃꂵ",phon:"chẻn"},
+"thìa":{type:"obj",th:"ꀄꂵ",phon:"kắn chọn"},
+"dao":{type:"obj",th:"ꀅꂵ",phon:"mịt"},
+"nồi":{type:"obj",th:"ꀆꂵ",phon:"mỏ"},
+"chăn":{type:"obj",th:"ꀊꂵ",phon:"pả"},
+"gối":{type:"obj",th:"ꀋꂵ",phon:"mọn"},
+"chiếu":{type:"obj",th:"ꀌꂵ",phon:"xảm"},
+"giường":{type:"obj",th:"ꀍꂵ",phon:"trọong"},
+"áo":{type:"obj",th:"ꀎꂵ",phon:"sở"},
+"quần":{type:"obj",th:"ꀏꂵ",phon:"truổng"},
+"quần áo":{type:"obj",th:"ꀥꀣ ꀥꀣ",phon:"xùng xửa"},
+"dép":{type:"obj",th:"ꀐꂵ",phon:"hại"},
+"nón":{type:"obj",th:"ꀑꂵ",phon:"cúp"},
+"túi":{type:"obj",th:"ꀒꂵ",phon:"túi"},
+"chum":{type:"obj",th:"ꀓꂵ",phon:"chum"},
+"thúng":{type:"obj",th:"ꀔꂵ",phon:"thúng"},
+"gùi":{type:"obj",th:"ꀕꂵ",phon:"gùi"},
+"cối":{type:"obj",th:"ꀖꂵ",phon:"cối"},
+"chày":{type:"obj",th:"ꀗꂵ",phon:"chày"},
+"rổ":{type:"obj",th:"ꀘꂵ",phon:"rổ"},
+"rá":{type:"obj",th:"ꀙꂵ",phon:"rá"},
+"nia":{type:"obj",th:"ꀚꂵ",phon:"nia"},
+"thóc":{type:"obj",th:"ꀛꂵ",phon:"khảu ké"},
+"lúa":{type:"obj",th:"ꀜꂵ",phon:"lúa"},
+"ngô":{type:"obj",th:"ꀝꂵ",phon:"khảu lị"},
+"khoai":{type:"obj",th:"ꀞꂵ",phon:"khoai"},
+"sắn":{type:"obj",th:"ꀟꂵ",phon:"sắn"},
+"rau":{type:"obj",th:"ꀠꂵ",phon:"phắc"},
+"muối":{type:"obj",th:"ꀡꂵ",phon:"kờ"},
+"tháng":{type:"time",th:"ꀔꀤ",phon:"đưan"}, 
+"năm (thời gian)":{type:"time",th:"ꀘꀱ",phon:"pi"},
+"kỷ luật":{type:"obj",th:"ꀣ꣓ ꀧ꣓",phon:"luật hươn"},
+"sáng":{type:"time",th:"ꀘꀤꀑꂱ",phon:"ngai"},
+"trưa":{type:"time",th:"ꀘꀤꀒꂱ",phon:"chía"},
+"chiều":{type:"time",th:"ꀘꀤꀓꂱ",phon:"xía"}, 
+"tối":{type:"time",th:"ꀘꀤꀔꂱ",phon:"khăm"}, 
+"đêm":{type:"time",th:"ꀘꀤꀕꂱ",phon:"khưn"},
+"buổi":{type:"time",th:"ꀆꂵ",phon:"mơng"},
+"ớt":{type:"obj",th:"ꀢꂵ",phon:"ớt"},
+"gừng":{type:"obj",th:"ꀣꂵ",phon:"khinh"},
+"tỏi":{type:"obj",th:"ꀤꂵ",phon:"hòm kíp"},
+"hành":{type:"obj",th:"ꀥꂵ",phon:"hành"},
+"bếp lửa":{type:"obj",th:"ꀦꂵ",phon:"bếp phày"},
+"không":{type:"neg",th:"ꀃꂱ",phon:"bứ"},
+"có":{type:"verb",th:"ꀄꂱ",phon:"mị"},
+"chào":{type:"aux",th:"ꀀꂱ",phon:"sa wát"},
+"cảm ơn":{type:"aux",th:"ꀁꂱ",phon:"khọp"},
+"xin lỗi":{type:"aux",th:"ꀂꂱ",phon:"xin lỗi"},
+"vâng":{type:"aux",th:"ꀅꂱ",phon:"ừ"},
+"xin":{type:"verb",th:"ꀆꂱ",phon:"trò"},
+"đợi":{type:"verb",th:"ꀊꂱ",phon:"thả"},
+"không sao":{type:"aux",th:"ꀨꀣ ꀨꀣ ꀥꀣ",phon:"bứ pền sằng"},
+"im lặng":{type:"aux",th:"ꀀꀣ",phon:"cóm"},
+"có mặt":{type:"verb",th:"ꀫꀣ ꀥꀣ",phon:"mị nả"},
+"vắng mặt":{type:"verb",th:"ꀨꀣ ꀫꀣ ꀥꀣ",phon:"bứ mị nả"},
+"phạt":{type:"verb",th:"ꀨꀣ",phon:"phạt"},
+"khen":{type:"verb",th:"ꀬꀣ",phon:"xo"},
+"một":{type:"num",th:"꘣",phon:"nưng"}, 
+"hai":{type:"num",th:"꘤",phon:"xong"}, 
+"ba":{type:"num",th:"꘥",phon:"xàm"}, 
+"bốn":{type:"num",th:"꘦",phon:"xí"}, 
+"năm (số)":{type:"num",th:"꘧",phon:"hạ"}, 
+"sáu":{type:"num",th:"꘨",phon:"hốc"}, 
+"bảy":{type:"num",th:"꘩",phon:"chết"}, 
+"tám":{type:"num",th:"ꘪ",phon:"pét"}, 
+"chín":{type:"num",th:"ꘫ",phon:"kạo"}, 
+"mười":{type:"num",th:"꘬",phon:"xíp"},
+"giờ":{type:"time",th:"ꀘꀲ",phon:"giơ"},
+"1 giờ":{type:"time",th:"ꀘꀲꀁꂱ",phon:"mong nưng"},
+"2 giờ":{type:"time",th:"ꀘꀲꀂꂱ",phon:"giơ xong"}, 
+"3 giờ":{type:"time",th:"ꀘꀲꀃꂱ",phon:"giơ xàm"}, 
+"4 giờ":{type:"time",th:"ꀘꀲꀄꂱ",phon:"giơ xí"},
+"5 giờ":{type:"time",th:"ꀘꀲꀅꂱ",phon:"giơ hạ"}, 
+"6 giờ":{type:"time",th:"ꀘꀲꀆꂱ",phon:"giơ hốc"}, 
+"7 giờ":{type:"time",th:"ꀘꀲꀇꂱ",phon:"giơ chết"}, 
+"8 giờ":{type:"time",th:"ꀘꀲꀈꂱ",phon:"giơ pét"},
+"9 giờ":{type:"time",th:"ꀘꀲꀉꂱ",phon:"giơ cẩu"}, 
+"10 giờ":{type:"time",th:"ꀘꀲꀊꂱ",phon:"giơ xíp"},
+"11 giờ":{type:"time",th:"ꀘꀲꀋꂱ",phon:"giơ xíp ét"}, 
+"12 giờ":{type:"time",th:"ꀘꀲꀌꂱ",phon:"giơ xíp xóng"},
+"thứ hai":{type:"time",th:"ꃰꂵ ꃰꃱꀧ",phon:"vằn chăn"},
+"thứ ba":{type:"time",th:"ꃰꂵ ꃰꃱꀨ",phon:"vằn ang"},
+"thứ tư":{type:"time",th:"ꃰꂵ ꃰꃱꀩ",phon:"vằn phút"}, 
+"thứ năm":{type:"time",th:"ꃰꂵ ꃰꃱꀪ",phon:"vằn phạt"},
+"thứ sáu":{type:"time",th:"ꃰꂵ ꃰꃱꀫ",phon:"vằn xúc"},
+"thứ bảy":{type:"time",th:"ꃰꂵ ꃰꃱꀬ",phon:"vằn sao"}, 
+"chủ nhật":{type:"time",th:"ꃰꂵ ꃰꃱꀭ",phon:"vằn ất"},
+"hôm nay":{type:"time",th:"ꀘꃱ ꃰꂵ",phon:"cắn vằn"},
+"hôm qua":{type:"time",th:"ꀘꃱ ꃰꂵ ꀘꂵꀧ",phon:"cắn vằn khăn"}, 
+"ngày mai":{type:"time",th:"ꀘꃱ ꃰꂵ ꀘꃱꀭ",phon:"cắn vằn chăn"},
+"ngày":{type:"time",th:"ꃰꂵ",phon:"vằn"},
+"lúc đó":{type:"time",th:"ꀘꃱ ꀘꃱ",phon:"cắn cắn"},
+"lúc này":{type:"time",th:"ꀘꃱ ꀘꃱ ꀘꃱ",phon:"cắn cắn cắn"},
+"lúc nào":{type:"time",th:"ꀘꃱ ꀘꃱꀤ",phon:"cắn cắn i"},
+"bây giờ":{type:"time",th:"ꀘꃱ ꀘꃱ ꀘꃱ",phon:"cắn cắn cắn"},
+"lúc sáng":{type:"time",th:"ꀘꃱ ꀘꃱꀪ",phon:"cắn xảng"},
+"lúc trưa":{type:"time",th:"ꀘꃱ ꀘꃱꀨ",phon:"cắn nguai"},
+"lúc tối":{type:"time",th:"ꀘꃱ ꀘꃱꀫ",phon:"cắn xúc"},
+"khi":{type:"time",th:"ꀒꂵ",phon:"vê-laa"}, 
+"lúc":{type:"special",th:"ꀘꃱ",phon:"cắn"},
+"chưa":{type:"ques",th:"ꀥ",phon:"bo"},
+"không?":{type:"ques",th:"ꀥ",phon:"bo"},
+"chưa?":{type:"ques",th:"ꀥ",phon:"bo"},
+"không (phủ định)":{type:"neg",th:"ꀃꂱ",phon:"bứ"},
+"chưa xong":{type:"ques",th:"ꀥꂵ",phon:"bo lầu"},
+"ăn chưa":{type:"ques",th:"ꀁꂵ ꀘꀣ ꀤꀣ ꀨꀣ",phon:"kin khẩu lẹo bo?"},
+"ai":{type:"ques",th:"ꀀꂵ",phon:"ai"},
+"gì":{type:"ques",th:"ꀕꂵ",phon:"nang"},
+"ở đâu":{type:"ques",th:"ꀳꀠ",phon:"thí"},
+"khi nào":{type:"ques",th:"ꀳꂲ",phon:"mư"},
+"bao nhiêu":{type:"ques",th:"ꀕꂰ",phon:"pên"},
+"thế nào":{type:"ques",th:"ꀳꂰ",phon:"thâu"},
+"sao":{type:"ques",th:"ꀳꂰ",phon:"thâu"},
+"đâu":{type:"ques",th:"ꀳꀠ",phon:"thí"},
+"đi đâu":{type:"ques",th:"ꀨꂵ ꀥꀣ",phon:"pai xài?"},
+"lầu":{type:"part",th:"ꀳꂵ",phon:"lầu"},
+"nạ":{type:"part",th:"nạ",phon:"nạ"},
+"hả":{type:"part",th:"hả",phon:"hả"},
+"tiền":{type:"obj",th:"ꀳꂰꀀ",phon:"khào"}
+};
+
+const dictKeys = Object.keys(dict).sort((a,b)=>b.length - a.length);
+
+/* ================== HÀM LỌC SỬA LỖI TỪ VỰNG ================== */
+function preProcessTranscript(text) {
+    let t = text.toLowerCase();
+    
+    // Sửa lỗi nhận diện 'lúc' và 'lụk'
+    const timeKeywords = ['sáng', 'trưa', 'chiều', 'tối', 'đêm', 'ngày', 'giờ', 'phút', 'đó', 'này', 'khi'];
+    
+    if (t.includes('lúc')) {
+        let words = t.split(' ');
+        for (let i = 0; i < words.length; i++) {
+            if (words[i] === 'lúc') {
+                let nextWord = words[i+1];
+                if (!nextWord || !timeKeywords.includes(nextWord)) {
+                    words[i] = 'con'; 
+                }
+            }
+        }
+        t = words.join(' ');
+    }
+
+    if (t.includes("ăn khẩu")) t = t.replace("ăn khẩu", "ăn cơm");
+    
+    const errorMap = {
+        "kim": "kin", "park": "pa", "hấp": "hắp", "kinh": "kin", "hốc": "hóc", "bát": "pa"
+    };
+
+    for (let error in errorMap) {
+        const regex = new RegExp("\\b" + error + "\\b", "g");
+        t = t.replace(regex, errorMap[error]);
+    }
+    return t;
+}
+
+/* ================== LOGIC DỊCH THÔNG MINH ================== */
+function translateVietToThai(input){
+    let r={subject:null,actions:[],times:[],objects:[],questions:[],particles:[]};
+    let temp = preProcessTranscript(input.trim());
+    
+    if(temp === "đi đâu đấy") return {th:"ꀐꀤ ꀳꀠ", phon:"pai thí"};
+    if(temp === "làm gì thế") return {th:"ꀝꂵ ꀕꂵ", phon:"tham nang"};
+
+    dictKeys.forEach(k=>{
+        if(temp.includes(k)){
+            let item = dict[k];
+            if(item.type==="time") r.times.push(item);
+            else if(item.type==="subj") r.subject = item;
+            else if(item.type==="verb") r.actions.push(item);
+            else if(item.type==="obj") r.objects.push(item);
+            else if(item.type==="ques") r.questions.push(item);
+            else if(item.type==="part") r.particles.push(item);
+            temp = temp.replace(k,"");
+        }
+    });
+
+    let th=[], ph=[];
+    r.times.forEach(t=>{ th.push(t.th); ph.push(t.phon) });
+    if(r.subject){ th.push(r.subject.th); ph.push(r.subject.phon) }
+    r.actions.forEach(a=>{ th.push(a.th); ph.push(a.phon) });
+    r.objects.forEach(o=>{ th.push(o.th); ph.push(o.phon) });
+    r.questions.forEach(q=>{ th.push(q.th); ph.push(q.phon) });
+    r.particles.forEach(p=>{ th.push(p.th);
+ph.push(p.phon) });
+    return {th:th.join(" ").trim(), phon:ph.join(" ").trim()};
+}
+
+function translateThaiToViet(input){
+    let words = input.toLowerCase().split(/\s+/);
+    let vietWords = []; let thWords = [];
+    words.forEach(w => {
+        let foundKey = Object.keys(dict).find(key => dict[key].phon === w && dict[key].type !== "special");
+        if(foundKey) { vietWords.push(foundKey); thWords.push(dict[foundKey].th); }
+        else { if(w === "khào") { vietWords.push("cơm"); thWords.push("ꀘꂵ"); } else vietWords.push("?"); }
+    });
+    return { viet: vietWords.join(" "), th: thWords.join(" "), phon: input };
+}
+
+/* ================== GIAO DIỆN & TIỆN ÍCH (GIỮ NGUYÊN) ================== */
+function handleTranslate(){
+    let input = document.getElementById("inputText").value.trim().toLowerCase();
+    if(!input) return;
+    let words = input.split(/\s+/);
+    let isPhon = words.some(w => Object.values(dict).some(d => d.phon === w)) || input.includes("kin khào") || input.includes("bo");
+    let out = document.getElementById("outputText");
+    if(isPhon){
+        let res = translateThaiToViet(input);
+        out.innerHTML = `<div class="viet-text">Nghĩa Việt: ${res.viet} <span class="speaker-small" onclick="speak('${res.viet}')">🔊</span></div><div class="th-text" style="margin-top:10px">${res.th}</div><div style="color:#666; font-size:14px">Phiên âm: ${res.phon}</div>`;
+    } else {
+        let res = translateVietToThai(input);
+        out.innerHTML = `<div class="th-text">${res.th || "Chưa cập nhật"}</div>${res.phon ? `<div class="phon-text" onclick="speak('${res.phon}')">🔊 ${res.phon} 🗣️</div>` : ""}`;
+    }
+}
+
+function speak(text) {
+    if(!text || text.includes('?')) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const viVoice = voices.find(v => v.lang.includes('vi'));
+    if(viVoice) u.voice = viVoice;
+    u.lang = 'vi-VN'; u.rate = 0.9;
+    window.speechSynthesis.speak(u);
+}
+
+/* ================== GHI ÂM (GIỮ NGUYÊN) ================== */
+let isRecording = false; let recognition;
+function initRecognition() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return null;
+    const rec = new SpeechRecognition();
+    rec.lang = 'vi-VN'; rec.continuous = false; rec.interimResults = false;
+    rec.onstart = () => { isRecording = true; toggleMicUI(true); };
+    rec.onresult = (e) => { let transcript = e.results[0][0].transcript; document.getElementById("inputText").value = preProcessTranscript(transcript); };
+    rec.onerror = () => { isRecording = false; toggleMicUI(false); };
+    rec.onend = () => { isRecording = false; toggleMicUI(false); };
+    return rec;
+}
+recognition = initRecognition();
+async function toggleMic() {
+    if (!recognition) return alert("Trình duyệt không hỗ trợ.");
+    if (isRecording) { recognition.stop(); } 
+    else { try { await navigator.mediaDevices.getUserMedia({ audio: true }); recognition.start(); } catch (err) { alert("Cấp quyền Micro!"); } }
+}
+function toggleMicUI(isRec) {
+    const btn = document.getElementById("micBtn");
+    btn.className = isRec ? "btn-mic recording" : "btn-mic";
+    btn.innerText = isRec ? "🛑 ĐANG NGHE..." : "🎤 GHI ÂM";
+}
+
+/* ================== LƯU TRỮ FILE (GIỮ NGUYÊN) ================== */
+let storedFiles = JSON.parse(localStorage.getItem('user_files')) || [];
+function handleFileUpload() {
+    const fileInput = document.getElementById('fileInput');
+    const file = fileInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const fileObj = { id: Date.now(), name: file.name, type: file.type, data: e.target.result };
+        storedFiles.push(fileObj); saveAndRender(); fileInput.value = ''; 
+    };
+    reader.readAsDataURL(file);
+}
+function saveAndRender() {
+    localStorage.setItem('user_files', JSON.stringify(storedFiles));
+    const listElement = document.getElementById('fileList');
+    listElement.innerHTML = '';
+    storedFiles.forEach(file => {
+        const li = document.createElement('li'); li.className = 'file-item';
+        li.innerHTML = `<span class="file-info" onclick="downloadFile(${file.id})">${file.name}</span><button class="btn-delete" onclick="handleDeleteBtn(${file.id})">Xoá</button>`;
+        listElement.appendChild(li);
+    });
+}
+function handleDeleteBtn(id) {
+    if (!isLoggedIn) { pendingAction = 'delete'; document.getElementById('loginModal').style.display = 'flex'; } 
+    else { deleteFile(id); }
+}
+function downloadFile(id) {
+    const file = storedFiles.find(f => f.id === id); if (!file) return;
+    const link = document.createElement('a'); link.href = file.data; link.download = file.name;
+    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+}
+function deleteFile(id) {
+    if(confirm("Bạn muốn xoá file này?")) { storedFiles = storedFiles.filter(f => f.id !== id); saveAndRender(); }
+}
+window.onload = () => { saveAndRender(); window.speechSynthesis.getVoices(); };
+window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+</script>
+</body>
+</html>
